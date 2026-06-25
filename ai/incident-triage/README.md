@@ -47,5 +47,5 @@ python triage.py --evidence ../../incident
 
 Empacotar como **MCP server** ("incident-context") que o Claude Code consome, plugado no
 Alertmanager (dispara no `FastBurn`), postando a triagem num canal de Slack com botões
-*aprovar rollback / descartar* — mantendo o humano no loop. Alinhado à plataforma de IA
-interna da reservation-api (LiteLLM Hub / MCP Hub / AI Portal).
+*aprovar rollback / descartar* — mantendo o humano no loop. Alinhado a uma plataforma de IA
+interna (LiteLLM Hub / MCP Hub / AI Portal).

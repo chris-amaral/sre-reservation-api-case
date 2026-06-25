@@ -14,7 +14,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("reservation-api")
 
-app = FastAPI(title="reservation-api Reservation API", version=os.getenv("APP_VERSION", "1.7.0"))
+app = FastAPI(title="Reservation API", version=os.getenv("APP_VERSION", "1.7.0"))
 
 REQUEST_COUNT = Counter(
     "reservation_api_http_requests_total",

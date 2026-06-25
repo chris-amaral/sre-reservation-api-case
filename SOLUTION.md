@@ -1,8 +1,8 @@
 # Solucao Do Desafio — reservation-api
 
-[![CI](https://github.com/chris-amaral/sre-reservation-api-case/actions/workflows/ci.yml/badge.svg?branch=fix/reservation-api-reliability)](https://github.com/chris-amaral/sre-reservation-api-case/actions/workflows/ci.yml)
+[![CI](https://github.com/chris-amaral/sre-reservation-api-case/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chris-amaral/sre-reservation-api-case/actions/workflows/ci.yml)
 
-> Autor: Christopher Amaral | Vaga: Especialista de SRE — reservation-api
+> Autor: Christopher Amaral | Case técnico de SRE — incidente de confiabilidade em `reservation-api`
 > Princípio que guia este documento: **DETECTAR → MITIGAR → RESOLVER → DOCUMENTAR**.
 
 ## Resumo Executivo
@@ -156,7 +156,7 @@ Como eu levaria isto para produção (parcialmente já no `infra/terraform`, val
 - **Secrets:** **External Secrets Operator** + AWS Secrets Manager; secrets do etcd com **KMS**
   (já no TF). Alinhado ao desligamento do Vault citado na vaga.
 - **Observabilidade:** kube-prometheus-stack (Prometheus/Grafana/Alertmanager) + **Loki** para
-  logs — exatamente a stack da reservation-api. SLOs e dashboards deste repo plugam direto.
+  logs — exatamente a stack-alvo de observabilidade. SLOs e dashboards deste repo plugam direto.
 - **Deploy, rollback e CI/CD:** **GitOps com ArgoCD**; **Argo Rollouts** para canary com análise
   automática (aborta no burn rate). CI em GitHub Actions com **OIDC** (sem access key), lint,
   `terraform validate`, Trivy/Checkov. Rollback = reverter o commit (auditável).
@@ -254,38 +254,12 @@ kind, sem `terraform apply` e sem recurso AWS). Saídas completas em
 | 8 | **k6** (50 VUs, 3 min, 10.894 reqs) | ✅ **p95 126,94ms** (<300ms) · **0,00% de falhas** (<0,5%) · checks 100% — **SLO sustentado** |
 | 9 | IA de triagem (`--dry-run`) | ✅ heurística identificou as 4 falhas; redação de PII aplicada |
 
-### Capturas de tela
+> **Por que 2 pods (e não 3) — comportamento esperado:** o Deployment sobe com `replicas: 3`,
+> mas, assim que o metrics-server reporta CPU em ~2% (muito abaixo do alvo de 70%), o **HPA
+> escala para `minReplicas: 2`** — evidência de que o autoscaling, quebrado no incidente
+> (`missing request for cpu`), funciona de ponta a ponta.
 
-As imagens em alta resolução estão em [`evidencias/`](./evidencias/).
-
-**Figura 1 — API no ar via Docker Compose** (`docker compose ps`): container `Up`, porta `8000` exposta.
-
-![Docker Compose - container reservation-api Up](./evidencias/01-docker-compose.png)
-
-**Figura 2 — Pods saudáveis no kind** (`kubectl get deploy,po`): pods `Running`, **0 restarts**, `READY 1/1`.
-
-![Cluster kind - pods Running 0 restarts](./evidencias/02-kind-pods-ready.png)
-
-**Figura 3 — Métrica sem PII** (`/metrics`): o caminho aparece como `path="/reservations/{reservation_id}"` — o ID real **nunca** entra na métrica (sem vazamento de PII, sem explosão de cardinalidade).
-
-![Metrica com route-template, sem PII](./evidencias/03-metrics-sem-pii.png)
-
-**Figura 4 — HPA e PDB funcionando** (`top` + `get hpa` + `describe hpa` + `get pdb`):
-`cpu: 2%/70%`, `ScalingActive: True / ValidMetricFound` e PDB com `MIN AVAILABLE 2`.
-
-![HPA com metricas e PDB](./evidencias/04-hpa-pdb-scaling.png)
-
-> **Por que aparecem 2 pods (e não 3) nos prints — comportamento esperado:** o Deployment
-> sobe com `replicas: 3`, mas, assim que o metrics-server passa a reportar CPU em ~2% (muito
-> abaixo do alvo de 70%), o **HPA escala para `minReplicas: 2`**. Ou seja, os prints capturam
-> o HPA **ativamente gerenciando** a frota — evidência de que o autoscaling, que estava
-> quebrado no incidente (`missing request for cpu`), agora funciona de ponta a ponta.
-
-**Figura 5 — Antes × Depois (mesmo cenário, no kind):** à esquerda a evidência original do
-incidente (`Restart Count: 7`, `Ready=False`, sem `Limits/Requests`); à direita o estado
-após a correção (`Running`, `0` restarts, HPA com métricas).
-
-![Antes e depois da correcao](./evidencias/05-antes-depois.png)
+**Antes × Depois (mesmo cenário, no kind):**
 
 | Métrica | Incidente `1.7.0` | Após a correção |
 | --- | --- | --- |
@@ -296,8 +270,6 @@ após a correção (`Running`, `0` restarts, HPA com métricas).
 | 5xx sob carga | 8,2% | **0,00%** |
 | p95 | 3100ms | **126,94ms** |
 
-**Figura 6 — Pipeline de CI verde no GitHub Actions (fork):** os 5 jobs passam
-(pytest, docker build, kubeconform, terraform validate e **Trivy + Checkov**). O pipeline
-roda automaticamente em `main`/`feature/**`/`fix/**`.
-
-![CI verde no GitHub Actions](./evidencias/06-ci-pipeline-verde.png)
+> As saídas completas de execução (pytest, docker, kind, HPA, k6, terraform, Trivy/Checkov/tflint)
+> estão em [`docs/evidencias-testes.md`](./docs/evidencias-testes.md); o status do pipeline está
+> no **badge de CI** no topo deste documento.

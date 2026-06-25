@@ -1,123 +1,55 @@
-# Desafio Tecnico SRE Senior - reservation-api
+# SRE Case — reservation-api reliability incident
 
-Este repositorio contem um desafio tecnico para uma vaga de SRE Senior na reservation-api.
+[![CI](https://github.com/chris-amaral/sre-reservation-api-case/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chris-amaral/sre-reservation-api-case/actions/workflows/ci.yml)
 
-O objetivo e avaliar como voce diagnostica um incidente, melhora confiabilidade em Kubernetes, raciocina sobre AWS/EKS e Terraform, comunica decisoes tecnicas e aplica AI para reduzir toil operacional.
+> Case técnico pessoal de **SRE / Platform Engineering**. Cenário: um serviço fictício
+> `reservation-api` ficou instável após um deploy. Aqui eu diagnostico o incidente, corrijo o
+> caminho de confiabilidade em Kubernetes, defino SLO com error budget, endureço a
+> infraestrutura-alvo (AWS/EKS via Terraform), monto CI/CD e prototipo IA para reduzir toil.
+>
+> **Resposta principal e detalhada:** [`SOLUTION.md`](./SOLUTION.md).
 
-## Tempo Esperado
+## O que este case demonstra
 
-Use um time-box de 8 a 12 horas focadas. Nao e esperado resolver todos os problemas possiveis. Priorizacao, trade-offs e clareza fazem parte da avaliacao.
+| Área | Entrega |
+| --- | --- |
+| **Diagnóstico de incidente** | 5 regressões de um deploy correlacionadas às evidências (logs, eventos, métricas, diff) |
+| **Confiabilidade K8s** | Probes, requests/limits, rollout zero-downtime, HPA, PDB, securityContext, graceful shutdown, NetworkPolicy |
+| **SLO / Observabilidade** | 2 SLIs, SLO 99,5% + error budget, alertas por **burn rate multi-janela**, dashboard Grafana, runbook |
+| **IaC AWS/EKS** | Terraform com IRSA, KMS, endpoint privado, node group, VPC flow logs — `fmt`/`validate` OK (sem `apply`) |
+| **CI/CD + Segurança** | GitHub Actions: pytest, kubeconform, terraform validate, **Trivy + Checkov + tflint** (hardening tratado) |
+| **Carga** | Teste **k6** provando o SLO (p95 126,94ms, 0% de erro em 10.894 reqs) |
+| **IA para toil** | Agente de triagem de incidente com **redação de PII** e humano no loop |
 
-## Restricoes Importantes
+## Resultado (antes × depois, validado em kind)
 
-- Nenhuma credencial AWS ou reservation-api sera fornecida.
-- Nenhum acesso a contas AWS sera fornecido.
-- Nao execute `terraform apply`.
-- Nao crie recursos cloud reais.
-- Nao use dados reais, credenciais ou informacoes privadas em ferramentas externas.
-- A parte pratica deve rodar localmente com Docker e kind ou minikube.
-- O Terraform representa uma arquitetura-alvo AWS/EKS e deve ser validado localmente.
+| Métrica | Incidente | Após correção |
+| --- | --- | --- |
+| Pods | `Ready=False`, 7 restarts | Running, **0 restarts** |
+| 5xx sob carga | 8,2% | **0,00%** |
+| p95 | 3100ms | **126,94ms** |
+| HPA | `missing request for cpu` | `ScalingActive: True` |
 
-## Stack
-
-- Python/FastAPI.
-- Docker e Docker Compose.
-- Kubernetes local com kind ou minikube.
-- Terraform para arquitetura-alvo AWS/EKS.
-
-## Cenario
-
-O servico ficticio `reservation-api` ficou instavel apos um deploy recente. Usuarios passaram a observar lentidao, erros intermitentes e indisponibilidade parcial na consulta de reservas.
-
-Voce recebeu:
-
-- API containerizada.
-- Manifests Kubernetes com problemas intencionais.
-- Terraform simplificado para uma arquitetura AWS/EKS.
-- Evidencias simuladas em `incident/`.
-
-## Core Obrigatorio
-
-- Rodar a API localmente com Docker.
-- Rodar ou validar os manifests em kind ou minikube.
-- Diagnosticar o incidente a partir das evidencias fornecidas.
-- Corrigir o caminho principal de confiabilidade em Kubernetes: probes, requests/limits, rollout e disponibilidade basica.
-- Definir 1 ou 2 SLIs e pelo menos 1 SLO com janela, objetivo e error budget.
-- Validar Terraform com `terraform fmt`, `terraform init -backend=false` e `terraform validate`.
-- Entregar um `SOLUTION.md` com decisoes, trade-offs e proposta de AI para reducao de toil.
-
-## Profundidade Opcional
-
-- HPA mais completo.
-- Teste de carga com k6 ou ferramenta equivalente.
-- Hardening com trivy, checkov, tflint ou ferramenta equivalente.
-- Pipeline CI/CD proposto ou esbocado.
-- Dashboards, alertas ou runbooks mais detalhados.
-- Prototipo simples da automacao com AI.
-
-## Como Rodar Localmente
-
-Instale Docker, kubectl, Terraform e kind ou minikube. O estado inicial contem problemas intencionais; e esperado observar falhas ou comportamento instavel antes das suas correcoes.
-
-Rode os testes da API usando `venv` ou outro ambiente Python equivalente:
+## Como rodar localmente
 
 ```bash
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r app/requirements.txt
-PYTHONPATH=. pytest app/tests -q
+# Testes
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r app/requirements.txt && PYTHONPATH=. pytest app/tests -q
+
+# API + Kubernetes local (kind)
+docker compose up --build -d
+make kind-create && make kind-load && make k8s-apply && make k8s-status
+
+# Terraform (valida, sem apply)
+cd infra/terraform && terraform fmt -check && terraform init -backend=false && terraform validate
+
+# Carga
+k6 run loadtest/k6-script.js
 ```
 
-Rode a API com Docker:
+Passo a passo completo e evidências de execução: [`docs/evidencias-testes.md`](./docs/evidencias-testes.md).
 
-```bash
-docker compose up --build
-```
+---
 
-Em outro terminal:
-
-```bash
-curl http://localhost:8000/healthz
-curl http://localhost:8000/readyz
-curl http://localhost:8000/metrics
-```
-
-Valide Terraform:
-
-```bash
-cd infra/terraform
-terraform fmt
-terraform init -backend=false
-terraform validate
-```
-
-Exemplo com kind:
-
-O estado inicial dos manifests Kubernetes e intencionalmente instavel. Pods sem Ready ou reinicios no primeiro teste fazem parte do material de diagnostico.
-
-```bash
-make kind-create
-make kind-load
-make k8s-apply
-make k8s-status
-```
-
-## Definition Of Done
-
-- A API sobe localmente via Docker.
-- Os endpoints `/healthz`, `/readyz` e `/metrics` respondem localmente.
-- Voce consegue aplicar ou validar os manifests em kind ou minikube.
-- Os pods ficam em estado Ready em condicoes normais depois das suas correcoes.
-- Probes, requests e limits estao justificados.
-- O rollout tem comportamento coerente para evitar indisponibilidade desnecessaria.
-- `terraform fmt`, `terraform init -backend=false` e `terraform validate` executam com sucesso, ou desvios estao explicados.
-- `SOLUTION.md` inclui diagnostico, mitigacao, prevencao, SLO, proposta AWS/EKS e AI para reducao de toil.
-- A entrega nao contem credenciais, dados reais ou dependencia de conta AWS.
-
-## Entrega
-
-O caminho preferido e fork + pull request neste repositorio. Branch ou arquivo compactado podem ser usados se forem combinados durante o processo seletivo.
-
-Escreva sua resposta em portugues do Brasil, salvo combinacao previa em contrario.
-
-Havera uma conversa tecnica de follow-up sobre as decisoes tomadas. Voce deve conseguir explicar e defender a solucao entregue.
+> Projeto de estudo/portfólio. Não cria recursos cloud reais e não contém dados sensíveis.

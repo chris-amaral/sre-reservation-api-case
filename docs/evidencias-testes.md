@@ -205,10 +205,9 @@ Hardening efetivo aplicado nos manifests/IaC: `securityContext` (runAsNonRoot,
 readOnlyRootFilesystem, drop ALL), KMS, IRSA, endpoint privado, logs de control plane,
 flow logs, default SG travado e NetworkPolicy.
 
-> **Evidência no GitHub Actions (fork):** a run do `CI - reservation-api` passou verde em
-> todos os 5 jobs (pytest, docker build, kubeconform, terraform validate, **Trivy + Checkov**)
-> na branch `fix/reservation-api-reliability`. O pipeline roda automaticamente em
-> `main`/`feature/**`/`fix/**`. Ver aba **Actions** do fork.
+> **Evidência no GitHub Actions:** a run do `CI - reservation-api` passa verde em todos os 5
+> jobs (pytest, docker build, kubeconform, terraform validate, **Trivy + Checkov**). O pipeline
+> roda automaticamente em `main`/`feature/**`/`fix/**`. Ver aba **Actions** do repositório.
 
 ---
 
